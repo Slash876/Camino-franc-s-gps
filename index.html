@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Camino Francés — Tu Progreso por GPS (sin mapa)</title>
+  <meta name="theme-color" content="#0ea5e9">
+  <style>
+    :root{
+      --bg:#0b1020; --card:#0e1726; --ink:#e6eefc; --muted:#9fb3d9;
+      --accent:#0ea5e9; --accent2:#22c55e; --warn:#f59e0b; --err:#ef4444;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,"Noto Sans",sans-serif;
+      color:var(--ink); background:linear-gradient(180deg,#0b1020,#111a2e 50%, #0b1020);
+      display:flex; justify-content:center; padding:18px;
+    }
+    .wrap{ width: min(920px, 100%); }
+    header{
+      display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:12px;
+    }
+    h1{ font-size: clamp(20px, 3.6vw, 28px); margin:0; line-height:1.2; }
+    .pill{ border:1px solid #1e2a44; background: #0c1324; color:var(--muted); border-radius:999px; padding:6px 10px; font-size:12px }
+    .card{ background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:14px; }
+    .grid{ display:grid; gap:12px }
+    .g2{ grid-template-columns:1fr; }
+    @media(min-width:860px){ .g2{ grid-template-columns: 1.2fr 1fr } }
+    .row{ display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+    .btn{
+      border:1px solid rgba(255,255,255,0.12);
+      background: linear-gradient(180deg, #111d34, #0c1528);
+      color:var(--ink); padding:10px 12px; border-radius:12px; cursor:pointer;
+      font-weight:600; transition:.15s transform ease, .15s opacity ease;
+    }
+    .btn:hover{ transform:translateY(-1px) }
+    .btn:disabled{ opacity:.55; cursor:not-allowed }
+    .btn.primary{ background: linear-gradient(180deg, #0ea5e9, #0284c7); color:#00121a; border-color:rgba(0,0,0,.12) }
+    .btn.green{ background: linear-gradient(180deg, #22c55e, #16a34a); color:#02140a; border-color:rgba(0,0,0,.12) }
+    .btn.warn{ background: linear-gradient(180deg, #f59e0b, #d97706); color:#201401; border-color:rgba(0,0,0,.12) }
+    .stat{ background:#0b1327; border:1px dashed #203055; border-radius:12px; padding:10px; text-align:center }
+    .stat .big{ font-size: clamp(22px, 4.5vw, 34px); font-weight:800; letter-spacing:.5px }
+    .muted{ color:var(--muted) }
+    progress{ width:100%; height:14px; border-radius:999px; overflow:hidden; background:#0a1326; border:1px solid #203055 }
+    progress::-webkit-progress-bar{ background:#0a1326 }
+    progress::-webkit-progress-value{ background: linear-gradient(90deg,var(--accent),#22c55e) }
+    progress::-moz-progress-bar{ background: linear-gradient(90deg,var(--accent),#22c55e) }
+    .chips{ display:flex; gap:8px; flex-wrap:wrap; margin-top:8px }
+    .chip{
+      font-size:13px; border:1px solid #203055; color:#dbe7ff; background:#0d1731; padding:7px 10px; border-radius:999px; text-decoration:none;
+    }
+    .chip:hover{ border-color:#395a9c }
+    .kblock{ background:#0d152b; border:1px solid #1a2a52; border-radius:14px; padding:12px }
+    .log{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; color:#b8c7ea;
+      background:#0b1327; border:1px solid #1f2c4a; padding:10px; border-radius:10px; height:148px; overflow:auto; white-space:pre-wrap }
+    .small{ font-size:12px }
+    .link{ color:#9ed0ff; text-decoration:none; border-bottom:1px dashed #2a6fb3 }
+    .link:hover{ color:white; border-bottom-color:white }
+    .section-title{ font-weight:800; text-transform:uppercase; letter-spacing:.08em; color:#bcd0f7; font-size:12px; margin:0 0 6px }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Camino Francés — progreso por GPS (sin mapa)</h1>
+      <span class="pill">Funciona offline · Datos guardados en tu navegador</span>
+    </header>
+
+    <div class="grid g2">
+      <section class="card">
+        <p class="muted" id="status">Preparado. Pulsa “Empezar GPS”.</p>
+
+        <div class="row" style="gap:8px; margin:8px 0 12px">
+          <button class="btn primary" id="btnStart">Empezar GPS</button>
+          <button class="btn" id="btnPause" disabled>Pausar</button>
+          <button class="btn" id="btnReset">Poner a 0</button>
+          <button class="btn warn" id="btnNudge">+100 m (ajuste)</button>
+        </div>
+
+        <div class="grid" style="gap:10px; grid-template-columns:repeat(3,minmax(0,1fr))">
+          <div class="stat">
+            <div class="big" id="kmTotal">0,00 km</div>
+            <div class="muted small">Distancia acumulada</div>
+          </div>
+          <div class="stat">
+            <div class="big" id="pace">–</div>
+            <div class="muted small">Ritmo aprox.</div>
+          </div>
+          <div class="stat">
+            <div class="big" id="battery">–</div>
+            <div class="muted small">Batería</div>
+          </div>
+        </div>
+
+        <div style="margin:12px 0">
+          <div class="section-title">Tramo actual</div>
+          <div class="row" style="justify-content:space-between">
+            <strong id="segLabel">Roncesvalles → Zubiri</strong>
+            <span class="small muted" id="segKmLabel">0,0 / 21,4 km</span>
+          </div>
+          <progress id="segProgress" value="0" max="1"></progress>
+        </div>
+
+        <div class="kblock">
+          <div class="section-title">Localidad actual</div>
+          <div class="row" style="justify-content:space-between; align-items:flex-end">
+            <div>
+              <div style="font-weight:800; font-size:20px" id="placeName">Roncesvalles / Orreaga</div>
+              <div class="small muted" id="placeDesc">Inicio virtual en Roncesvalles (km 0).</div>
+            </div>
+            <div class="small muted" id="toNext">Siguiente: Zubiri (21,4 km)</div>
+          </div>
+          <div class="chips" id="chips"></div>
+        </div>
+
+        <div style="margin-top:10px">
+          <details>
+            <summary class="small">Ver registro</summary>
+            <div class="log" id="log"></div>
+          </details>
+        </div>
+      </section>
+
+      <aside class="card">
+        <div class="section-title">Consejos rápidos</div>
+        <ul class="small">
+          <li>Para que el GPS funcione, abre esta página en <strong>HTTPS</strong> (GitHub Pages lo hace) y da permiso al GPS.</li>
+          <li>La pantalla puede atenuarse en ahorro de energía; intenta mantenerla encendida para una lectura más fluida.</li>
+          <li>Si pierdes señal o el móvil “salta”, usa “+100 m (ajuste)” o pausa / reanuda.</li>
+          <li>Las distancias son <em>aproximadas</em> según etapas del Camino Francés de Gronze.</li>
+        </ul>
+
+        <div class="section-title" style="margin-top:10px">Estado del permiso</div>
+        <div id="perm" class="small muted">—</div>
+
+        <div class="section-title" style="margin-top:10px">Exportar / Importar</div>
+        <div class="row">
+          <button class="btn" id="btnExport">Exportar progreso</button>
+          <input type="file" id="importFile" accept="application/json" style="display:none">
+          <button class="btn" id="btnImport">Importar</button>
+        </div>
+
+        <div class="section-title" style="margin-top:12px">Créditos</div>
+        <p class="small muted">
+          Enlaces y datos de etapas/localidades: <a class="link" href="https://www.gronze.com/camino-frances" target="_blank" rel="noopener">Gronze — Camino Francés</a>.
+        </p>
+      </aside>
+    </div>
+  </div>
+
+<script>
+const fmt = (n)=> new Intl.NumberFormat('es-ES',{minimumFractionDigits:2, maximumFractionDigits:2}).format(n);
+const logEl = document.getElementById('log');
+function log(msg){
+  const t = new Date().toLocaleTimeString();
+  logEl.textContent = `[${t}] ${msg}\n` + logEl.textContent;
+}
+
+const STORAGE_KEY = "caminoGPSv2";
+const state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+if(state.totalMeters == null){ state.totalMeters = 0 }
+if(state._ver == null){ state._ver = 2 }
+let watchId = null;
+let lastPos = null;
+let moving = false;
+let lastStepTime = null;
+
+// Waypoints (aprox) desde Roncesvalles → Santiago (km acumulados desde Roncesvalles)
+const WAYPOINTS = [
+  {name:"Roncesvalles / Orreaga", km:0.0, stage:"Etapa 2: Roncesvalles - Zubiri"},
+  {name:"Burguete / Auritz", km:3.0},
+  {name:"Espinal / Aurizberri", km:7.6},
+  {name:"Bizkarreta", km:12.6},
+  {name:"Lintzoain", km:14.5},
+  {name:"Zubiri", km:21.4, stage:"Etapa 3: Zubiri - Pamplona/Iruña"},
+  {name:"Pamplona / Iruña", km:41.8, stage:"Etapa 4: Pamplona - Puente la Reina"},
+  {name:"Puente la Reina / Gares", km:65.7, stage:"Etapa 5: Puente la Reina - Estella/Lizarra"},
+  {name:"Estella / Lizarra", km:87.3, stage:"Etapa 6: Estella - Los Arcos"},
+  {name:"Los Arcos", km:108.6, stage:"Etapa 7: Los Arcos - Logroño"},
+  {name:"Logroño", km:136.2, stage:"Etapa 8: Logroño - Nájera"},
+  {name:"Nájera", km:165.2, stage:"Etapa 9: Nájera - Santo Domingo de la Calzada"},
+  {name:"Santo Domingo de la Calzada", km:185.9, stage:"Etapa 10: Santo Domingo - Belorado"},
+  {name:"Belorado", km:207.9, stage:"Etapa 11: Belorado - San Juan de Ortega"},
+  {name:"San Juan de Ortega", km:231.8, stage:"Etapa 12: San Juan - Burgos"},
+  {name:"Burgos", km:257.6, stage:"Etapa 13: Burgos - Hornillos del Camino"},
+  {name:"Hornillos del Camino", km:277.9, stage:"Etapa 14: Hornillos - Castrojeriz"},
+  {name:"Castrojeriz", km:297.8, stage:"Etapa 15: Castrojeriz - Frómista"},
+  {name:"Frómista", km:322.5, stage:"Etapa 16: Frómista - Carrión de los Condes"},
+  {name:"Carrión de los Condes", km:341.3, stage:"Etapa 17: Carrión - Terradillos de los Templarios"},
+  {name:"Sahagún", km:389.3, stage:"Etapa 19: Bercianos - Mansilla de las Mulas"},
+  {name:"León", km:428.1, stage:"Etapa 21: León - San Martín del Camino"},
+  {name:"Hospital de Órbigo", km:451.0, stage:"Etapa 22A: San Martín del Camino - Astorga"},
+  {name:"Astorga", km:474.7, stage:"Etapa 23: Astorga - Foncebadón"},
+  {name:"Rabanal del Camino", km:497.3, stage:"Etapa 23: Astorga - Foncebadón"},
+  {name:"Foncebadón", km:505.5, stage:"Etapa 24: Foncebadón - Ponferrada"},
+  {name:"Ponferrada", km:532.3, stage:"Etapa 25: Ponferrada - Villafranca del Bierzo"},
+  {name:"Villafranca del Bierzo", km:555.5, stage:"Etapa 26: Villafranca - O Cebreiro"},
+  {name:"O Cebreiro", km:584.0, stage:"Etapa 27: O Cebreiro - Triacastela"},
+  {name:"Triacastela", km:604.8, stage:"Etapa 28A: Triacastela - Sarria (San Xil)"},
+  {name:"Sarria", km:622.6, stage:"Etapa 29: Sarria - Portomarín"},
+  {name:"Portomarín", km:644.8, stage:"Etapa 30: Portomarín - Palas de Rei"},
+  {name:"Palas de Rei", km:669.6, stage:"Etapa 31: Palas de Rei - Arzúa"},
+  {name:"Melide", km:682.4, stage:"Etapa 31: Palas de Rei - Arzúa"},
+  {name:"Arzúa", km:698.1, stage:"Etapa 32: Arzúa - O Pedrouzo"},
+  {name:"O Pedrouzo (O Pino)", km:717.4, stage:"Etapa 33: O Pedrouzo - Santiago"},
+  {name:"Monte do Gozo", km:734.9, stage:"Etapa 33: O Pedrouzo - Santiago"},
+  {name:"Santiago de Compostela", km:738.0, stage:"¡Fin!"}
+];
+
+// Enlaces directos a Gronze por localidad (cuando existan). Fallback: búsqueda site:gronze.com
+const GRONZE_LINKS = {
+  "Roncesvalles / Orreaga": "https://www.gronze.com/navarra/roncesvalles-orreaga",
+  "Burguete / Auritz": "https://www.gronze.com/navarra/burguete-auritz",
+  "Espinal / Aurizberri": "https://www.gronze.com/navarra/espinal-aurizberri",
+  "Bizkarreta": "https://www.gronze.com/navarra/bizkarreta",
+  "Lintzoain": "https://www.gronze.com/navarra/lintzoain",
+  "Zubiri": "https://www.gronze.com/navarra/zubiri",
+  "Pamplona / Iruña": "https://www.gronze.com/navarra/pamplona-iruna",
+  "Puente la Reina / Gares": "https://www.gronze.com/navarra/puente-reina-gares",
+  "Estella / Lizarra": "https://www.gronze.com/navarra/estella-lizarra",
+  "Los Arcos": "https://www.gronze.com/navarra/arcos",
+  "Logroño": "https://www.gronze.com/rioja/logrono",
+  "Nájera": "https://www.gronze.com/rioja/najera",
+  "Santo Domingo de la Calzada": "https://www.gronze.com/rioja/santo-domingo-calzada",
+  "Burgos": "https://www.gronze.com/castilla-y-leon/burgos/burgos",
+  "Frómista": "https://www.gronze.com/castilla-y-leon/palencia/fromista",
+  "Carrión de los Condes": "https://www.gronze.com/castilla-y-leon/palencia/carrion-condes",
+  "Sahagún": "https://www.gronze.com/castilla-y-leon/leon/sahagun",
+  "León": "https://www.gronze.com/castilla-y-leon/leon/leon",
+  "Hospital de Órbigo": "https://www.gronze.com/castilla-y-leon/leon/hospital-orbigo",
+  "Astorga": "https://www.gronze.com/castilla-y-leon/leon/astorga",
+  "Rabanal del Camino": "https://www.gronze.com/castilla-y-leon/leon/rabanal-camino",
+  "Foncebadón": "https://www.gronze.com/castilla-y-leon/leon/foncebadon",
+  "Ponferrada": "https://www.gronze.com/castilla-y-leon/leon/ponferrada",
+  "Villafranca del Bierzo": "https://www.gronze.com/castilla-y-leon/leon/villafranca-bierzo",
+  "O Cebreiro": "https://www.gronze.com/galicia/lugo/cebreiro",
+  "Triacastela": "https://www.gronze.com/galicia/lugo/triacastela",
+  "Sarria": "https://www.gronze.com/galicia/lugo/sarria",
+  "Portomarín": "https://www.gronze.com/galicia/lugo/portomarin",
+  "Palas de Rei": "https://www.gronze.com/galicia/lugo/palas-rei",
+  "Melide": "https://www.gronze.com/galicia/coruna/melide",
+  "Arzúa": "https://www.gronze.com/galicia/coruna/arzua",
+  "O Pedrouzo (O Pino)": "https://www.gronze.com/galicia/coruna/o-pedrouzo-o-pino",
+  "Monte do Gozo": "https://www.gronze.com/galicia/coruna/monte-do-gozo",
+  "Santiago de Compostela": "https://www.gronze.com/galicia/coruna/santiago-compostela"
+};
+
+const STAGE_LINKS = {
+  "Etapa 2: Roncesvalles - Zubiri":"https://www.gronze.com/etapa/roncesvalles-orreaga/zubiri",
+  "Etapa 3: Zubiri - Pamplona/Iruña":"https://www.gronze.com/etapa/zubiri/pamplona-iruna",
+  "Etapa 4: Pamplona - Puente la Reina":"https://www.gronze.com/etapa/pamplona-iruna/puente-reina-gares",
+  "Etapa 5: Puente la Reina - Estella/Lizarra":"https://www.gronze.com/etapa/puente-reina-gares/estella-lizarra",
+  "Etapa 6: Estella - Los Arcos":"https://www.gronze.com/etapa/estella-lizarra/arcos",
+  "Etapa 7: Los Arcos - Logroño":"https://www.gronze.com/etapa/arcos/logrono",
+  "Etapa 8: Logroño - Nájera":"https://www.gronze.com/etapa/logrono/najera",
+  "Etapa 9: Nájera - Santo Domingo de la Calzada":"https://www.gronze.com/etapa/najera/santo-domingo-calzada",
+  "Etapa 10: Santo Domingo - Belorado":"https://www.gronze.com/etapa/santo-domingo-calzada/belorado",
+  "Etapa 11: Belorado - San Juan de Ortega":"https://www.gronze.com/etapa/belorado/san-juan-ortega",
+  "Etapa 12: San Juan de Ortega - Burgos":"https://www.gronze.com/etapa/san-juan-ortega/burgos",
+  "Etapa 13: Burgos - Hornillos del Camino":"https://www.gronze.com/etapa/burgos/hornillos-camino",
+  "Etapa 14: Hornillos - Castrojeriz":"https://www.gronze.com/etapa/hornillos-camino/castrojeriz",
+  "Etapa 15: Castrojeriz - Frómista":"https://www.gronze.com/etapa/castrojeriz/fromista",
+  "Etapa 16: Frómista - Carrión de los Condes":"https://www.gronze.com/etapa/fromista/carrion-condes",
+  "Etapa 17: Carrión - Terradillos de los Templarios":"https://www.gronze.com/etapa/carrion-condes/terradillos-templarios",
+  "Etapa 18: Terradillos - Bercianos del Real Camino":"https://www.gronze.com/etapa/terradillos-templarios/bercianos-real-camino",
+  "Etapa 19: Bercianos - Mansilla de las Mulas":"https://www.gronze.com/etapa/bercianos-real-camino/mansilla-mulas",
+  "Etapa 20: Mansilla de las Mulas - León":"https://www.gronze.com/etapa/mansilla-mulas/leon",
+  "Etapa 21: León - San Martín del Camino":"https://www.gronze.com/etapa/leon/san-martin-camino",
+  "Etapa 22A: San Martín del Camino - Astorga":"https://www.gronze.com/etapa/san-martin-camino/astorga",
+  "Etapa 23: Astorga - Foncebadón":"https://www.gronze.com/etapa/astorga/foncebadon",
+  "Etapa 24: Foncebadón - Ponferrada":"https://www.gronze.com/etapa/foncebadon/ponferrada",
+  "Etapa 25: Ponferrada - Villafranca del Bierzo":"https://www.gronze.com/etapa/ponferrada/villafranca-bierzo",
+  "Etapa 26: Villafranca - O Cebreiro":"https://www.gronze.com/etapa/villafranca-bierzo/cebreiro",
+  "Etapa 27: O Cebreiro - Triacastela":"https://www.gronze.com/etapa/cebreiro/triacastela",
+  "Etapa 28A: Triacastela - Sarria (San Xil)":"https://www.gronze.com/etapa/triacastela/sarria",
+  "Etapa 29: Sarria - Portomarín":"https://www.gronze.com/etapa/sarria/portomarin",
+  "Etapa 30: Portomarín - Palas de Rei":"https://www.gronze.com/etapa/portomarin/palas-rei",
+  "Etapa 31: Palas de Rei - Arzúa":"https://www.gronze.com/etapa/palas-rei/arzua",
+  "Etapa 32: Arzúa - O Pedrouzo":"https://www.gronze.com/etapa/arzua/pedrouzo-pino",
+  "Etapa 33: O Pedrouzo - Santiago":"https://www.gronze.com/etapa/pedrouzo-pino/santiago-compostela"
+};
+
+function buildChips(place, stage){
+  const chips = [];
+  const loc = GRONZE_LINKS[place];
+  if(loc){
+    chips.push({label:"Gronze — localidad", href:loc});
+    chips.push({label:"Albergues y servicios", href:loc});
+  }else{
+    const q = encodeURIComponent(place + " Camino Francés");
+    chips.push({label:"Buscar en Gronze", href:`https://www.google.com/search?q=site%3Agronze.com+${q}`});
+  }
+  if(stage && STAGE_LINKS[stage]){
+    chips.push({label:stage, href:STAGE_LINKS[stage]});
+  }
+  // Índice general Camino Francés
+  chips.push({label:"Índice Camino Francés (Gronze)", href:"https://www.gronze.com/camino-frances"});
+  return chips;
+}
+
+function updatePlaceUI(){
+  const km = state.totalMeters/1000;
+  // hallar índice actual por km acumulado
+  let idx = 0;
+  for(let i=0;i<WAYPOINTS.length;i++){
+    if(km >= WAYPOINTS[i].km) idx = i;
+  }
+  const here = WAYPOINTS[idx];
+  const next = WAYPOINTS[Math.min(idx+1, WAYPOINTS.length-1)];
+  document.getElementById('placeName').textContent = here.name;
+  document.getElementById('placeDesc').textContent = idx===0? "Inicio virtual en Roncesvalles (km 0)." : `Has pasado ${fmt(km - here.km)} km desde ${here.name}.`;
+  document.getElementById('toNext').textContent = (next===here)
+    ? "¡Has llegado a Santiago!"
+    : `Siguiente: ${next.name} (${fmt(next.km - km)} km)`;
+
+  // tramo (stage)
+  const stage = next===here? "¡Fin!" : (here.stage || next.stage || "Camino Francés");
+  document.getElementById('segLabel').textContent = `${stage.replace("Etapa ","Et. ")}${stage==="¡Fin!"?"":""}`;
+
+  // progreso de etapa
+  let segStartKm = 0, segEndKm = 0;
+  // si el here tiene stage, el tramo es desde here.km hasta el waypoint que cambie de stage
+  // simplificación: tramo = [ultimo waypoint con stage==stage hacia atrás] → [siguiente waypoint con stage diferente hacia adelante]
+  const stageName = (stage==="¡Fin!"?null:stage);
+  if(stageName){
+    // buscar inicio
+    let s = idx;
+    while(s>0 && (WAYPOINTS[s-1].stage===stageName || !WAYPOINTS[s-1].stage)) s--;
+    segStartKm = WAYPOINTS[s].km;
+    // buscar fin
+    let e = idx+1;
+    while(e<WAYPOINTS.length-1 && (WAYPOINTS[e].stage===stageName || !WAYPOINTS[e].stage)) e++;
+    segEndKm = WAYPOINTS[e].km;
+  }else{
+    segStartKm = here.km; segEndKm = WAYPOINTS[WAYPOINTS.length-1].km;
+  }
+  const segLen = Math.max(0.001, segEndKm - segStartKm);
+  const segDone = Math.min(segLen, Math.max(0, km - segStartKm));
+  document.getElementById('segProgress').value = segDone / segLen;
+  document.getElementById('segKmLabel').textContent = `${fmt(segDone)} / ${fmt(segLen)} km`;
+
+  // chips
+  const chips = buildChips(here.name, stageName);
+  const chipsEl = document.getElementById('chips');
+  chipsEl.innerHTML = "";
+  for(const c of chips){
+    const a = document.createElement('a');
+    a.className = "chip"; a.href = c.href; a.target = "_blank"; a.rel="noopener";
+    a.textContent = c.label;
+    chipsEl.appendChild(a);
+  }
+
+  // totales
+  document.getElementById('kmTotal').textContent = `${fmt(km)} km`;
+}
+
+function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+function haversine(lat1, lon1, lat2, lon2){
+  const R = 6371000; // m
+  const toRad = (d)=> d*Math.PI/180;
+  const dLat = toRad(lat2-lat1);
+  const dLon = toRad(lon2-lon1);
+  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  return R*c;
+}
+
+function updateBattery(){
+  try{
+    if(navigator.getBattery){
+      navigator.getBattery().then(b=>{
+        const pct = Math.round(b.level*100);
+        document.getElementById('battery').textContent = pct + "%";
+      });
+    }else{
+      document.getElementById('battery').textContent = "—";
+    }
+  }catch(e){ document.getElementById('battery').textContent = "—"; }
+}
+
+function formatPerm(p){
+  if(!p) return "Navegador antiguo: permite la geolocalización al empezar.";
+  if(p.state==="granted") return "Concedido ✅";
+  if(p.state==="denied") return "Denegado ❌ — mira Ajustes del navegador.";
+  return "Por pedir (cuando pulses Empezar).";
+}
+
+async function checkPermission(){
+  try{
+    if(navigator.permissions && navigator.permissions.query){
+      const p = await navigator.permissions.query({name:"geolocation"});
+      document.getElementById('perm').textContent = formatPerm(p);
+      p.onchange = ()=> document.getElementById('perm').textContent = formatPerm(p);
+    }else{
+      document.getElementById('perm').textContent = "No disponible — el permiso se pide al usar el GPS.";
+    }
+  }catch(e){
+    document.getElementById('perm').textContent = "—";
+  }
+}
+
+function start(){
+  if(watchId!=null) return;
+  const opts = { enableHighAccuracy:true, maximumAge:0, timeout:20000 };
+  if(!navigator.geolocation){
+    log("Este navegador no soporta geolocalización.");
+    alert("Tu navegador no soporta geolocalización."); return;
+  }
+  document.getElementById('status').textContent = "Solicitando permiso de ubicación…";
+  watchId = navigator.geolocation.watchPosition(
+    pos=>{
+      document.getElementById('status').textContent = "GPS activo. Caminando…";
+      const {latitude, longitude} = pos.coords;
+      const now = Date.now();
+      if(lastPos){
+        const d = haversine(lastPos.lat, lastPos.lon, latitude, longitude);
+        // descartar saltos > 150 m si pasan en menos de 5 s (ruido)
+        const dt = (now - lastPos.t)/1000;
+        const speed = (dt>0? d/dt : 0);
+        const tooFast = (d>150 && dt<5);
+        if(!tooFast){
+          state.totalMeters += d;
+          save();
+          updatePlaceUI();
+          if(dt>0){
+            const paceMinPerKm = speed>0? (1000/speed)/60 : null;
+            document.getElementById('pace').textContent = paceMinPerKm? `${paceMinPerKm.toFixed(1)} min/km` : "–";
+          }
+        }else{
+          log(`Ignorado salto de ${d.toFixed(0)} m en ${dt.toFixed(1)} s.`);
+        }
+      }
+      lastPos = {lat:latitude, lon:longitude, t: now};
+      moving = true; lastStepTime = now;
+    },
+    err=>{
+      document.getElementById('status').textContent = "Error de GPS — " + err.message;
+      log("Error GPS: " + err.message);
+    },
+    opts
+  );
+  document.getElementById('btnPause').disabled = false;
+  log("watchPosition iniciado.");
+}
+
+function pause(){
+  if(watchId!=null){
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null; moving = false;
+    document.getElementById('status').textContent = "GPS pausado.";
+    document.getElementById('btnPause').textContent = "Reanudar";
+  }else{
+    start();
+    document.getElementById('btnPause').textContent = "Pausar";
+  }
+}
+
+function resetAll(){
+  if(confirm("¿Seguro que quieres poner a 0 tu progreso?")){
+    state.totalMeters = 0;
+    save();
+    updatePlaceUI();
+    lastPos = null;
+    log("Progreso reiniciado.");
+  }
+}
+
+function nudge(){
+  state.totalMeters += 100; save(); updatePlaceUI();
+}
+
+function exportState(){
+  const data = {
+    totalMeters: state.totalMeters,
+    exportedAt: new Date().toISOString(),
+    app: "camino-gps-v2"
+  };
+  const blob = new Blob([JSON.stringify(data,null,2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = "camino_progreso.json";
+  a.click(); URL.revokeObjectURL(url);
+}
+
+function importState(){
+  document.getElementById('importFile').click();
+}
+
+document.getElementById('btnStart').addEventListener('click', start);
+document.getElementById('btnPause').addEventListener('click', pause);
+document.getElementById('btnReset').addEventListener('click', resetAll);
+document.getElementById('btnNudge').addEventListener('click', nudge);
+document.getElementById('btnExport').addEventListener('click', exportState);
+document.getElementById('btnImport').addEventListener('click', importState);
+document.getElementById('importFile').addEventListener('change', (ev)=>{
+  const file = ev.target.files && ev.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ()=>{
+    try{
+      const data = JSON.parse(reader.result);
+      if(typeof data.totalMeters === "number"){
+        state.totalMeters = data.totalMeters; save(); updatePlaceUI(); log("Progreso importado.");
+      }else{
+        alert("Archivo no válido.");
+      }
+    }catch(e){ alert("Archivo no válido."); }
+  };
+  reader.readAsText(file);
+});
+
+updatePlaceUI();
+updateBattery();
+checkPermission();
+</script>
+</body>
+</html>
